@@ -1,4 +1,4 @@
 #!ipxe
-kernel bzImage console=tty0 console=ttyS0,115200n8
+kernel bzImage console=tty0 console=ttyS0,115200n8 net.ifnames=0 initrd=initrd
 initrd initrd
 boot
