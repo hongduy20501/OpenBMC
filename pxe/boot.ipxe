@@ -1,0 +1,4 @@
+#!ipxe
+kernel bzImage console=tty0 console=ttyS0,115200n8
+initrd initrd
+boot
