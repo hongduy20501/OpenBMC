@@ -69,3 +69,15 @@ Estimate, not measured.
   `lspci -nn | grep -i ether`.
 - Firmware: turn Secure Boot off, because the kernel and iPXE are unsigned. Enable network boot.
 - Console: serial at 115200 baud, 8N1 (`ttyS0`), and the screen through `tty0`.
+
+## Kernel options
+
+`recipes-kernel/linux/linux-yocto/openbmc-x86.cfg` sets every option to `=y`. The names
+`DRM_SIMPLEDRM`, `SYSFB_SIMPLEFB` and `FRAMEBUFFER_CONSOLE` were checked by reading the Kconfig
+files of kernel v7.2 (the version of `linux-yocto_7.2.bb` at `OPENBMC_REV`):
+[drivers/gpu/drm/sysfb/Kconfig](https://github.com/torvalds/linux/blob/v7.2/drivers/gpu/drm/sysfb/Kconfig),
+[drivers/firmware/Kconfig](https://github.com/torvalds/linux/blob/v7.2/drivers/firmware/Kconfig),
+[drivers/video/console/Kconfig](https://github.com/torvalds/linux/blob/v7.2/drivers/video/console/Kconfig).
+`CONFIG_DRM` and `CONFIG_DRM_FBDEV_EMULATION` are there because `DRM_SIMPLEDRM` depends on `DRM`
+and the console default follows the emulation. Neither was built here: `KMETA_AUDIT_WERROR:openbmc-x86 = "1"`
+turns a dropped option into a build error on the first build.
