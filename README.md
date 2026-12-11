@@ -37,23 +37,69 @@ cores, network access, and the Yocto host packages listed in the
 
 ## Build
 
-```
-git clone https://github.com/openbmc/openbmc
-cd openbmc
-git checkout "$(cat /path/to/meta-openbmc-x86/OPENBMC_REV)"
-git clone <this repo> meta-openbmc-x86
-. setup openbmc-x86
-bitbake obmc-phosphor-image
-```
+Nothing below was run by the author. Run it as the non-root build user.
 
-The layer must be a real directory named `meta-openbmc-x86` inside the openbmc checkout, not a
-symlink: `setup` finds machines with `find`, which does not follow symlinks.
+1. Install the Yocto host packages from the
+   [OpenBMC README](https://github.com/openbmc/openbmc#1-prerequisite), then the test tools:
 
-Artifacts are in `build/openbmc-x86/tmp/deploy/images/openbmc-x86/`: `bzImage` and
-`obmc-phosphor-image-openbmc-x86.cpio.gz`.
+   ```
+   sudo apt-get install shellcheck dnsmasq-base qemu-system-x86 ovmf ipxe curl python3
+   ```
 
-Then run, in order: `tests/static-check.sh`, `tests/check-machine.sh`, `tests/qemu-smoke.sh`.
-`check-machine.sh` prints the real sizes: copy them into the table below.
+2. Get this layer and read the pinned OpenBMC revision:
+
+   ```
+   cd ~
+   git clone https://github.com/hongduy20501/OpenBMC.git meta-openbmc-x86-src
+   cd meta-openbmc-x86-src
+   git checkout feature/openbmc-x86
+   cat OPENBMC_REV
+   ```
+
+3. Run the static checks (shellcheck must pass):
+
+   ```
+   tests/static-check.sh
+   ```
+
+4. Get OpenBMC at that revision and copy the layer in. Put the SHA from `OPENBMC_REV` in place
+   of `<SHA>`. The layer must be a real directory named `meta-openbmc-x86`, not a symlink:
+   `setup` finds machines with `find`, which does not follow symlinks.
+
+   ```
+   cd ~
+   git clone https://github.com/openbmc/openbmc
+   cd openbmc
+   git checkout <SHA>
+   cp -r ~/meta-openbmc-x86-src meta-openbmc-x86
+   ```
+
+5. Build. The first build is estimated at 2 to 4 hours:
+
+   ```
+   . setup openbmc-x86
+   bitbake obmc-phosphor-image
+   ```
+
+6. Run the checks in order, from `~/openbmc/meta-openbmc-x86`, in the same shell that ran
+   `. setup`. `check-machine.sh` prints the real sizes: copy them into the table below.
+
+   ```
+   cd ~/openbmc/meta-openbmc-x86
+   D=~/openbmc/build/openbmc-x86/tmp/deploy/images/openbmc-x86
+   tests/check-machine.sh
+   tests/qemu-smoke.sh $D/bzImage $D/obmc-phosphor-image-openbmc-x86.cpio.gz
+   sudo tests/pxe-serve-check.sh
+   sudo tests/qemu-pxe-smoke.sh $D/bzImage $D/obmc-phosphor-image-openbmc-x86.cpio.gz
+   ```
+
+   Artifacts are in `build/openbmc-x86/tmp/deploy/images/openbmc-x86/`: `bzImage` and
+   `obmc-phosphor-image-openbmc-x86.cpio.gz`.
+
+7. Real hardware: see [Serve the image over PXE](#serve-the-image-over-pxe) and
+   [Boot real hardware](#boot-real-hardware).
+
+If a step fails, send the last 50 lines of its log.
 
 ## Sizes
 
