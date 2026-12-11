@@ -19,6 +19,8 @@ has() { [ -f "$1" ] && grep -qE -- "$2" "$1"; }
 lacks() { [ -f "$1" ] && ! grep -qE -- "$2" "$1"; }
 rev_ok() { [ "$(grep -c . OPENBMC_REV 2>/dev/null)" = 1 ] && grep -qxE '[0-9a-f]{40}' OPENBMC_REV; }
 old_name_free() { ! grep -rniI --exclude-dir=.git -e "f""rt" .; }
+# `read` returns 1 on EOF, so a curl -w format piped into it needs a trailing \n under set -e.
+read_w_newline() { ! grep -hE --exclude=static-check.sh 'read .*curl .*-w' tests/*.sh pxe/*.sh | grep -vE -- "-w '[^']*\\\\n'"; }
 list_sh() { find . -path ./.git -prune -o -name '*.sh' -print; }
 bash_n_all() {
   local f
@@ -207,6 +209,7 @@ check "S10 build workflow runs check-machine.sh after sourcing setup" setup_befo
 # `. setup` cds into the build directory, so a relative script path after it does not resolve.
 check "S10 check-machine.sh is called by absolute path after setup" has "$BW" '^ +"[$]GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/check-machine\.sh"$'
 check "S10 build workflow runs qemu-smoke.sh on the deployed bzImage and cpio.gz" has "$BW" 'qemu-smoke\.sh.*bzImage.*cpio\.gz'
+check "S10 a curl -w format fed to read ends in a newline" read_w_newline
 
 echo "== S11 image runtime providers"
 PG=recipes-phosphor/packagegroups/packagegroup-openbmc-x86-apps.bb

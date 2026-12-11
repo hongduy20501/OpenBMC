@@ -61,7 +61,7 @@ code=$(curl -sk -o /dev/null -w '%{http_code}' -u root:wrong-password "$api/redf
 [ "$code" = 401 ] || die "wrong password on /redfish/v1/Managers returned $code"
 echo "ok   wrong password gets 401"
 
-read -r code type < <(curl -sk -o /dev/null -w '%{http_code} %{content_type}' "$api/")
+read -r code type < <(curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' "$api/")
 if [ "$code" != 200 ] || [[ $type != text/html* ]]; then die "GET / returned $code $type"; fi
 echo "ok   web UI returns 200 text/html"
 
