@@ -81,3 +81,56 @@ files of kernel v7.2 (the version of `linux-yocto_7.2.bb` at `OPENBMC_REV`):
 `CONFIG_DRM` and `CONFIG_DRM_FBDEV_EMULATION` are there because `DRM_SIMPLEDRM` depends on `DRM`
 and the console default follows the emulation. Neither was built here: `KMETA_AUDIT_WERROR:openbmc-x86 = "1"`
 turns a dropped option into a build error on the first build.
+
+## Serve the image over PXE
+
+`pxe/serve.sh` runs full DHCP, TFTP and HTTP on one interface, as root, in the foreground. It
+needs `dnsmasq-base`, `python3` and `ipxe` (`/usr/lib/ipxe/undionly.kpxe` and `snponly.efi`).
+Use an isolated segment or a direct cable: the DHCP server answers every client on the wire.
+It refuses an `--iface` that holds the default route, and an existing `PXE_SCRATCH` directory.
+
+```
+sudo pxe/serve.sh --iface enp3s0 --addr 192.168.77.1 --range 192.168.77.50,192.168.77.99 \
+  --kernel build/openbmc-x86/tmp/deploy/images/openbmc-x86/bzImage \
+  --initrd build/openbmc-x86/tmp/deploy/images/openbmc-x86/obmc-phosphor-image-openbmc-x86.cpio.gz
+```
+
+Give `--iface` the address `--addr` first (`ip addr add 192.168.77.1/24 dev enp3s0`). The
+script refuses to start if an argument or a file is missing, runs `dnsmasq --test` on the
+config it renders, and stages only the two iPXE files for TFTP and only `boot.ipxe`, `bzImage`
+and `initrd` for HTTP (`<addr>:8080`). DNS is off (`port=0`). Ctrl-C stops both servers and
+removes the scratch directory. Its log shows `DHCPOFFER`, `DHCPACK` and each file served.
+
+Boot order: the firmware PXE loads `undionly.kpxe` (BIOS) or `snponly.efi` (UEFI), iPXE asks
+DHCP again and gets `http://<addr>:8080/boot.ipxe`, which loads `bzImage` and `initrd`.
+
+## Boot real hardware
+
+1. Check the target first: `lspci -nn | grep -i ether`, CPU Nehalem or newer, RAM at least 1 GiB.
+2. In the firmware: Secure Boot off, network boot on, UEFI or legacy BIOS (both are served).
+3. Cable the machine to the isolated segment only, with nothing else answering DHCP there.
+4. Open the serial console at 115200 baud, 8N1. The screen shows the same output on `tty0`.
+5. Run `pxe/serve.sh` (above), then power the machine on and boot from the network.
+6. Expect in order: DHCP offer, iPXE, `boot.ipxe`, kernel, `login:`.
+7. Log in as `root` with `0penBmc`, or check from another host on the segment:
+   `curl -k -u root:0penBmc https://<lease ip>/redfish/v1`.
+
+The login is the OpenBMC default and everything runs from RAM: never connect this to a shared
+network.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| No `DHCPOFFER` in the log, or `PXE-E` on screen | Wrong `--iface`, cable or VLAN |
+| iPXE loads itself again and again | A non-iPXE rule lost its `tag:!ipxe` in `pxe/dnsmasq.conf` |
+| `Exec format error` or the firmware refuses the file | Secure Boot still on, or the kernel lacks the EFI stub |
+| `illegal instruction` at boot | CPU older than Nehalem |
+| No `eth0` after the kernel starts | The NIC is not in the built-in list (see Before booting hardware) |
+| Out of memory or `initramfs` unpack failure | Less than 1 GiB of RAM |
+| `serve.sh` says `missing file` | Missing iPXE binaries: `apt-get install ipxe`, or pass `--ipxe-dir` |
+
+## Send back to the team
+
+After a boot attempt, send: the serial console log, the `serve.sh` log, `lspci -nn` of the
+target, and the output of every script in the Test status table that you ran.

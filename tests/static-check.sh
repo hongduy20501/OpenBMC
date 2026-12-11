@@ -89,8 +89,13 @@ check "S6 dnsmasq binds only listed interfaces" has "$D" 'bind-interfaces'
 check "S6 dnsmasq disables DNS (port=0)" has "$D" 'port=0'
 check "S6 dnsmasq enables TFTP" has "$D" 'enable-tftp'
 check "S6 non-iPXE rules are tagged !ipxe" test "$(grep -c 'tag:!ipxe' "$D" 2>/dev/null)" -ge 2
-check "S6 BIOS clients (arch 0) get undionly.kpxe" has "$D" 'client-arch,0.*undionly\.kpxe'
-check "S6 UEFI clients (arch 7 or 9) get snponly.efi" has "$D" 'client-arch,(7|9).*snponly\.efi'
+bios_rules() { has "$D" 'set:bios,option:client-arch,0$' && has "$D" 'tag:!ipxe,tag:bios,undionly\.kpxe'; }
+efi_rules() {
+  has "$D" 'set:efi,option:client-arch,7$' && has "$D" 'set:efi,option:client-arch,9$' &&
+    has "$D" 'tag:!ipxe,tag:efi,snponly\.efi'
+}
+check "S6 BIOS clients are matched on arch 0 and get undionly.kpxe" bios_rules
+check "S6 UEFI clients are matched on arch 7 and 9 and get snponly.efi" efi_rules
 check "S6 iPXE clients get the HTTP boot.ipxe URL" has "$D" ':8080/boot\.ipxe'
 check "S6 iPXE is tagged by option 175 or user class" has "$D" 'ipxe,175|userclass.*iPXE'
 check "S6 dnsmasq conf does not pin an interface" lacks "$D" '^interface='
