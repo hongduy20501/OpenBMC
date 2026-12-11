@@ -9,7 +9,7 @@ usage() {
   exit 2
 }
 
-iface= addr= range= kernel= initrd= ipxe_dir=/usr/lib/ipxe
+iface="" addr="" range="" kernel="" initrd="" ipxe_dir=/usr/lib/ipxe
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || usage
   case $1 in
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
-[ -n "$iface" ] && [ -n "$addr" ] && [ -n "$range" ] && [ -n "$kernel" ] && [ -n "$initrd" ] || usage
+if [ -z "$iface" ] || [ -z "$addr" ] || [ -z "$range" ] || [ -z "$kernel" ] || [ -z "$initrd" ]; then usage; fi
 
 [ ! -e "${PXE_SCRATCH:-}" ] || { echo "PXE_SCRATCH exists: $PXE_SCRATCH" >&2; exit 1; }
 for f in "$ipxe_dir/undionly.kpxe" "$ipxe_dir/snponly.efi" "$kernel" "$initrd"; do
@@ -38,6 +38,7 @@ grep -qw "dev $iface" <<<"$routes" &&
   { echo "refusing: $iface holds the default route" >&2; exit 1; }
 
 scratch=${PXE_SCRATCH:-$(mktemp -d)}
+# shellcheck disable=SC2317  # invoked via trap
 cleanup() {
   trap '' TERM INT
   kill "${pids[@]}" 2>/dev/null || true

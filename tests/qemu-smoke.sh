@@ -62,7 +62,7 @@ code=$(curl -sk -o /dev/null -w '%{http_code}' -u root:wrong-password "$api/redf
 echo "ok   wrong password gets 401"
 
 read -r code type < <(curl -sk -o /dev/null -w '%{http_code} %{content_type}' "$api/")
-[ "$code" = 200 ] && [[ $type == text/html* ]] || die "GET / returned $code $type"
+if [ "$code" != 200 ] || [[ $type != text/html* ]]; then die "GET / returned $code $type"; fi
 echo "ok   web UI returns 200 text/html"
 
 echo "qemu-smoke: all checks passed"

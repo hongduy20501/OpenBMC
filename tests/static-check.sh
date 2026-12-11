@@ -129,6 +129,7 @@ apt_ok() {
 }
 no_selfhosted_anywhere() { [ -d .github/workflows ] && ! grep -rqI 'self-hosted' .github/workflows; }
 readme_checks_row() {
+  # shellcheck disable=SC2016  # backticks are literal in the grep pattern
   awk '/^## Test status/{on=1; next} /^## /{on=0} on' README.md | grep -q '`checks`'
 }
 

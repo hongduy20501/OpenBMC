@@ -44,6 +44,7 @@ no_args_rc=$?
 no_args_ok() { [ "$no_args_rc" -ne 0 ] && grep -qi usage <<<"$no_args_out"; }
 check "no args: exits non-zero and prints usage" no_args_ok
 
+# shellcheck disable=SC2016  # $1..$3 expand in the inner bash
 check "missing --addr: exits non-zero" \
   bash -c '[ -x "$1" ] && ! "$1" --iface pxe0 --range 10.77.0.50,10.77.0.99 --kernel "$2" --initrd "$3" >/dev/null 2>&1' _ \
   "$root/pxe/serve.sh" "$work/bzImage" "$work/initrd"
@@ -85,6 +86,7 @@ else
     command -v "$tool" >/dev/null || { echo "FAIL missing tool: $tool (apt-get install dnsmasq-base curl iproute2)" >&2; exit 1; }
   done
 
+  # shellcheck disable=SC2054  # the comma is part of the one --range value
   serve_args=(--iface pxe0 --addr "$ADDR" --range 10.77.0.50,10.77.0.99
     --kernel "$work/bzImage" --initrd "$work/initrd" --ipxe-dir "$work/ipxe")
   ip link add pxe0 type dummy || { echo "FAIL cannot create dummy NIC pxe0" >&2; exit 1; }

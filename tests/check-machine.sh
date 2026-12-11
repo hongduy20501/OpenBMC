@@ -54,7 +54,7 @@ cpio="$deploy/obmc-phosphor-image-openbmc-x86.cpio.gz"
 for f in "$deploy/bzImage" "$cpio"; do
   [ -f "$f" ] || { echo "FAIL missing artifact: $f" >&2; fail=1; }
 done
-if ls "$deploy" 2>/dev/null | grep -qE '\.wic|\.ext4|\.mtd|^u-boot'; then
+if [ -n "$(find "$deploy" -mindepth 1 -maxdepth 1 \( -name '*.wic*' -o -name '*.ext4*' -o -name '*.mtd*' -o -name 'u-boot*' \) -print -quit 2>/dev/null)" ]; then
   echo "FAIL unexpected image types in $deploy" >&2
   fail=1
 fi
