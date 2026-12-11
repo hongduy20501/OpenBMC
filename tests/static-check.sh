@@ -206,6 +206,11 @@ check "S10 build workflow uploads bzImage and the cpio.gz with if-no-files-found
 check "S10 build workflow runs check-machine.sh after sourcing setup" setup_before_check
 check "S10 build workflow runs qemu-smoke.sh on the deployed bzImage and cpio.gz" has "$BW" 'qemu-smoke\.sh.*bzImage.*cpio\.gz'
 
+echo "== S11 image runtime providers"
+PG=recipes-phosphor/packagegroups/packagegroup-openbmc-x86-apps.bb
+check "S11 packagegroup recipe exists" test -f "$PG"
+check "S11 packagegroup RPROVIDES virtual-obmc-system-mgmt" has "$PG" '^RPROVIDES:[^ ]+ \+= *"virtual-obmc-system-mgmt"'
+
 echo "== every *.sh"
 check "shellcheck is installed (apt-get install shellcheck)" command -v shellcheck
 check "every *.sh passes bash -n" bash_n_all
