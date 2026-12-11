@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static acceptance for S1-S7: layout, config and script checks. Needs no build and no QEMU.
+# Static acceptance for S1-S8: layout, config and script checks. Needs no build and no QEMU.
 # The owner-run test scripts are not grepped here: their behaviour is what they run.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -105,6 +105,51 @@ check "S6 serve.sh takes --addr" has pxe/serve.sh '--addr'
 check "S6 serve.sh takes --range" has pxe/serve.sh '--range'
 check "S6 serve.sh takes --kernel and --initrd" has pxe/serve.sh '--kernel.*--initrd|--initrd.*--kernel'
 check "S6 serve.sh has no default interface" lacks pxe/serve.sh 'iface.*:-'
+
+W=.github/workflows/checks.yml
+each_wf() { # run "$1" on every workflow file; fail when there is none
+  local f n=0
+  for f in .github/workflows/*.y{,a}ml; do
+    [ -f "$f" ] || continue
+    n=$((n + 1))
+    "$1" "$f" || return 1
+  done
+  [ "$n" -gt 0 ]
+}
+triggers_ok() { has "$W" '^on:' && has "$W" '^ +push:' && has "$W" '^ +pull_request:'; }
+perm_ok() { has "$1" '^permissions:' && has "$1" '^ +contents: read'; }
+pinned() { [ -f "$1" ] && ! grep -E '^ *(- )?uses:' "$1" | grep -qvE '@[0-9a-f]{40}'; }
+no_prt() { lacks "$1" 'pull_request_target'; }
+runs_on_ubuntu() { ! grep -E '^ *runs-on:' "$1" | grep -qvE 'runs-on: *ubuntu-[0-9]+\.[0-9]+ *$'; }
+no_mask() { lacks "$1" 'continue-on-error|\|\| *(true|:)'; }
+checkout_no_creds() { has "$W" 'actions/checkout@' && has "$W" 'persist-credentials: *false'; }
+apt_ok() {
+  has "$W" 'apt-get install' && has "$W" '--no-install-recommends' &&
+    has "$W" 'shellcheck' && has "$W" 'dnsmasq-base'
+}
+no_selfhosted_anywhere() { [ -d .github/workflows ] && ! grep -rqI 'self-hosted' .github/workflows; }
+readme_checks_row() {
+  awk '/^## Test status/{on=1; next} /^## /{on=0} on' README.md | grep -q '`checks`'
+}
+
+echo "== S8 CI checks"
+check "S8 checks workflow file exists" test -f "$W"
+check "S8 checks workflow runs on push and pull_request" triggers_ok
+check "S8 checks workflow runs on ubuntu-24.04" has "$W" 'runs-on: *ubuntu-24\.04'
+check "S8 checks workflow never uses a self-hosted runner" lacks "$W" 'self-hosted'
+check "S8 every workflow sets permissions: contents: read" each_wf perm_ok
+check "S8 no workflow uses pull_request_target" each_wf no_prt
+check "S8 every uses: is pinned to a 40-hex SHA" each_wf pinned
+check "S8 every runs-on in every workflow is a GitHub-hosted ubuntu label" each_wf runs_on_ubuntu
+check "S8 no workflow masks a failure" each_wf no_mask
+check "S8 checkout sets persist-credentials: false" checkout_no_creds
+check "S8 installs shellcheck and dnsmasq-base with --no-install-recommends" apt_ok
+check "S8 checks workflow runs tests/static-check.sh" has "$W" 'tests/static-check\.sh'
+check "S8 checks workflow runs sudo tests/pxe-serve-check.sh" has "$W" 'sudo +tests/pxe-serve-check\.sh'
+check "S8 checks workflow references no secrets" lacks "$W" 'secrets'
+check "S8 no workflow under .github/workflows uses a self-hosted runner" no_selfhosted_anywhere
+check "S8 README Test status table names the checks job" readme_checks_row
+check "S8 README records no CI result" lacks README.md 'not yet run on GitHub|result is unverified'
 
 echo "== every *.sh"
 check "shellcheck is installed (apt-get install shellcheck)" command -v shellcheck

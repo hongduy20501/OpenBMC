@@ -8,12 +8,13 @@ OpenBMC default `root` / `0penBmc`. Use an isolated network segment or a direct 
 
 ## Test status
 
-Nothing that needs a build, QEMU, dnsmasq, shellcheck or hardware has been run. The environment
+Nothing that needs a build, QEMU, dnsmasq, shellcheck or hardware has been run here. The environment
 that wrote this layer could not install them, so the owner runs every check marked "not run
 here, owner runs". `bash -n` on every script ran here.
 
 | Check | Runs on | Status |
 | --- | --- | --- |
+| `checks` GitHub Actions job (static-check, pxe-serve-check) | GitHub-hosted `ubuntu-24.04` | runs on every push; result is on the commit's checks, not recorded here |
 | `bash -n` on every `*.sh` | any host | run here, passed |
 | `tests/static-check.sh`, config and layout checks | any host | run here, passed |
 | `tests/static-check.sh`, shellcheck checks | host with `shellcheck` | not run here, owner runs |
@@ -28,6 +29,14 @@ here, owner runs". `bash -n` on every script ran here.
 
 Unverified until `check-machine.sh` runs: `KMACHINE:openbmc-x86 = "common-pc-64"`, and that
 `obmc-phosphor-image` builds for a machine without the `obmc-bsp-common.inc` flash settings.
+
+## CI
+
+`.github/workflows/checks.yml` runs one job, `checks`, on every push and pull request. It installs
+`shellcheck` and `dnsmasq-base`, then runs `bash tests/static-check.sh` and
+`sudo tests/pxe-serve-check.sh`. This README does not record its result: read it on the commit's checks on GitHub.
+
+A full build is not in CI: hosted runners have too little disk, RAM and time for a BitBake build.
 
 ## Build host
 
