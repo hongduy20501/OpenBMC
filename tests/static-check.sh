@@ -204,6 +204,8 @@ echo "== S10 CI build checks"
 check "S10 build workflow installs qemu-system-x86 with --no-install-recommends" has "$BW" 'apt-get install .*--no-install-recommends.*qemu-system-x86'
 check "S10 build workflow uploads bzImage and the cpio.gz with if-no-files-found: error" upload_ok
 check "S10 build workflow runs check-machine.sh after sourcing setup" setup_before_check
+# `. setup` cds into the build directory, so a relative script path after it does not resolve.
+check "S10 check-machine.sh is called by absolute path after setup" has "$BW" '^ +"[$]GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/check-machine\.sh"$'
 check "S10 build workflow runs qemu-smoke.sh on the deployed bzImage and cpio.gz" has "$BW" 'qemu-smoke\.sh.*bzImage.*cpio\.gz'
 
 echo "== S11 image runtime providers"

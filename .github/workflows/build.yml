@@ -97,7 +97,7 @@ jobs:
         working-directory: openbmc
         run: |
           . setup openbmc-x86 /mnt/obmc
-          meta-openbmc-x86/tests/check-machine.sh
+          "$GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/check-machine.sh"
       - name: Boot the image under QEMU
         run: |
           D=/mnt/obmc/tmp/deploy/images/openbmc-x86
