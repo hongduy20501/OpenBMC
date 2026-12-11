@@ -152,6 +152,60 @@ check "S8 no workflow under .github/workflows uses a self-hosted runner" no_self
 check "S8 README Test status table names the checks job" readme_checks_row
 check "S8 README records no CI result" lacks README.md 'not yet run on GitHub|result is unverified'
 
+BW=.github/workflows/build.yml
+triggers_dispatch_only() {
+  has "$BW" 'workflow_dispatch' && lacks "$BW" '^ +(push|pull_request|schedule):|^on: *\[? *(push|pull_request|schedule)'
+}
+checkouts_no_creds() {
+  local n
+  n=$(grep -c 'actions/checkout@' "$BW") || return 1
+  [ "$n" -gt 0 ] && [ "$n" = "$(grep -c 'persist-credentials: *false' "$BW")" ]
+}
+bb_tuning() {
+  has "$BW" 'INHERIT \+= *"rm_work"' && has "$BW" 'BB_NUMBER_THREADS *= *"4"' && has "$BW" 'PARALLEL_MAKE *= *"-j 3"'
+}
+cache_split() { has "$BW" 'actions/cache/restore@' && has "$BW" 'actions/cache/save@'; }
+threshold_once() { [ "$(grep -o '9\.5' "$BW" | wc -l)" -eq 1 ]; }
+setup_before_check() {
+  local s c
+  s=$(grep -n 'setup openbmc-x86' "$BW" | head -n1 | cut -d: -f1)
+  c=$(grep -n 'check-machine\.sh' "$BW" | head -n1 | cut -d: -f1)
+  [ -n "$s" ] && [ -n "$c" ] && [ "$s" -lt "$c" ]
+}
+upload_ok() {
+  has "$BW" 'actions/upload-artifact@' && has "$BW" 'name: openbmc-x86-image' &&
+    has "$BW" 'if-no-files-found: error' && has "$BW" 'deploy/images/openbmc-x86' &&
+    has "$BW" 'bzImage' && has "$BW" 'obmc-phosphor-image-openbmc-x86\.cpio\.gz'
+}
+
+echo "== S9 CI build"
+check "S9 build workflow file exists" test -f "$BW"
+check "S9 build workflow runs only on workflow_dispatch" triggers_dispatch_only
+check "S9 build workflow references no secrets" lacks "$BW" 'secrets'
+check "S9 every checkout in the build workflow sets persist-credentials: false" checkouts_no_creds
+check "S9 build workflow lifts the AppArmor user-namespace restriction" has "$BW" 'apparmor_restrict_unprivileged_userns *= *0'
+check "S9 build workflow adds rm_work and sets BB_NUMBER_THREADS and PARALLEL_MAKE" bb_tuning
+check "S9 bitbake runs under timeout -s INT" has "$BW" 'timeout -s INT.*bitbake obmc-phosphor-image'
+check "S9 bitbake -m in the trap runs under its own timeout" has "$BW" 'timeout .*bitbake -m'
+check "S9 bitbake is never piped, so its exit code reaches the trap" lacks "$BW" 'bitbake[^|]*\|[^|]'
+check "S9 build workflow sets an EXIT trap" has "$BW" 'trap .*EXIT'
+check "S9 sstate is restored and saved with actions/cache restore and save" cache_split
+check "S9 the sstate save step runs under if: always()" has "$BW" 'if: always\(\) && steps\.[A-Za-z0-9_-]+\.outputs\.cache-primary-key'
+check "S9 the deadline stop fails with an ::error:: that says to dispatch again" has "$BW" '::error::.*dispatch'
+check "S9 an empty sstate restore logs a ::warning::" has "$BW" '::warning::'
+check "S9 the 9.5 GiB sstate ceiling appears once in the build workflow" threshold_once
+check "S9 README CI section names the build workflow" has README.md 'build\.yml'
+check "S9 README says to dispatch again after a deadline stop" has README.md 'dispatch again'
+check "S9 README names the branch to dispatch on" has README.md 'dispatch.*feature/openbmc-x86|feature/openbmc-x86.*dispatch'
+check "S9 README names the 7-day cache window" has README.md '7 days'
+check "S9 README no longer says a full build is not in CI" lacks README.md 'A full build is not in CI'
+
+echo "== S10 CI build checks"
+check "S10 build workflow installs qemu-system-x86 with --no-install-recommends" has "$BW" 'apt-get install .*--no-install-recommends.*qemu-system-x86'
+check "S10 build workflow uploads bzImage and the cpio.gz with if-no-files-found: error" upload_ok
+check "S10 build workflow runs check-machine.sh after sourcing setup" setup_before_check
+check "S10 build workflow runs qemu-smoke.sh on the deployed bzImage and cpio.gz" has "$BW" 'qemu-smoke\.sh.*bzImage.*cpio\.gz'
+
 echo "== every *.sh"
 check "shellcheck is installed (apt-get install shellcheck)" command -v shellcheck
 check "every *.sh passes bash -n" bash_n_all

@@ -1,0 +1,117 @@
+name: build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Record the start time and free disk
+        run: |
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+          df -h / /mnt
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
+      - name: Install host packages
+        # Ubuntu 24.04 blocks the user namespaces BitBake needs; no profile is worth it on a one-use VM.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 qemu-system-x86
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: layer
+          persist-credentials: false
+      - id: rev
+        run: echo "sha=$(cat layer/OPENBMC_REV)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openbmc/openbmc
+          ref: ${{ steps.rev.outputs.sha }}
+          path: openbmc
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Place the layer and the build directory
+        run: |
+          cp -r layer openbmc/meta-openbmc-x86
+          rm -rf openbmc/meta-openbmc-x86/.git
+          sudo mkdir -p /mnt/obmc
+          sudo chown "$(id -un)" /mnt/obmc
+          mkdir -p /mnt/obmc/sstate-cache /mnt/obmc/downloads
+      - id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /mnt/obmc/sstate-cache
+          key: sstate-${{ hashFiles('layer/OPENBMC_REV') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sstate-${{ hashFiles('layer/OPENBMC_REV') }}-
+      - if: steps.restore.outputs.cache-matched-key == ''
+        run: echo "::warning::No sstate was restored, so this run builds from scratch."
+      - name: Build the image until the deadline
+        working-directory: openbmc
+        run: |
+          . setup openbmc-x86 /mnt/obmc
+          cat >> conf/local.conf <<'EOF'
+          INHERIT += "rm_work"
+          DL_DIR = "/mnt/obmc/downloads"
+          SSTATE_DIR = "/mnt/obmc/sstate-cache"
+          BB_NUMBER_THREADS = "4"
+          PARALLEL_MAKE = "-j 3"
+          EOF
+          # SIGINT makes bitbake finish running tasks, then exit; the trap stops the server and worker so the cache save reads a quiet sstate.
+          cleanup() {
+            rc=$?
+            if ! timeout 5m bitbake -m; then
+              echo "::warning::bitbake -m failed or timed out; killing what is left."
+            fi
+            if pgrep -f bitbake- >/dev/null; then
+              pkill -KILL -f bitbake-
+            fi
+            if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+              echo "::error::Stopped at the 5 hour deadline; sstate is saved, so dispatch again on feature/openbmc-x86 within 7 days to resume."
+            fi
+          }
+          trap cleanup EXIT
+          left=$((T0 + 18000 - $(date +%s)))
+          timeout -s INT -k 15m "${left}s" bitbake obmc-phosphor-image
+      - name: Save sstate
+        if: always() && steps.restore.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /mnt/obmc/sstate-cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+      - name: Stage the image with symlinks resolved
+        run: |
+          D=/mnt/obmc/tmp/deploy/images/openbmc-x86
+          mkdir "$RUNNER_TEMP/image"
+          cp -L "$D/bzImage" "$D/obmc-phosphor-image-openbmc-x86.cpio.gz" "$RUNNER_TEMP/image/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openbmc-x86-image
+          path: ${{ runner.temp }}/image/*
+          if-no-files-found: error
+      - name: Check the machine config and artifacts
+        working-directory: openbmc
+        run: |
+          . setup openbmc-x86 /mnt/obmc
+          meta-openbmc-x86/tests/check-machine.sh
+      - name: Boot the image under QEMU
+        run: |
+          D=/mnt/obmc/tmp/deploy/images/openbmc-x86
+          openbmc/meta-openbmc-x86/tests/qemu-smoke.sh "$D/bzImage" "$D/obmc-phosphor-image-openbmc-x86.cpio.gz"
+      - name: Report sizes
+        if: always() && steps.restore.outputs.cache-primary-key != ''
+        run: |
+          df -h / /mnt
+          du -sh /mnt/obmc/sstate-cache /mnt/obmc/downloads
+          # 9.5 GiB in KiB: the 10 GB cache evicts past this, so progress would be lost.
+          ceiling=9961472
+          used=$(du -sk /mnt/obmc/sstate-cache)
+          used=${used%%[[:space:]]*}
+          if [ "$used" -gt "$ceiling" ]; then
+            echo "::error::sstate is over the cache limit, so progress will not be kept."
+            exit 1
+          fi

@@ -15,6 +15,7 @@ here, owner runs". `bash -n` on every script ran here.
 | Check | Runs on | Status |
 | --- | --- | --- |
 | `checks` GitHub Actions job (static-check, pxe-serve-check) | GitHub-hosted `ubuntu-24.04` | runs on every push; result is on the commit's checks, not recorded here |
+| `build` GitHub Actions job (`build.yml`: image, `check-machine.sh`, `qemu-smoke.sh`) | GitHub-hosted `ubuntu-24.04`, dispatched by hand | not run here, owner dispatches |
 | `bash -n` on every `*.sh` | any host | run here, passed |
 | `tests/static-check.sh`, config and layout checks | any host | run here, passed |
 | `tests/static-check.sh`, shellcheck checks | host with `shellcheck` | not run here, owner runs |
@@ -36,7 +37,16 @@ Unverified until `check-machine.sh` runs: `KMACHINE:openbmc-x86 = "common-pc-64"
 `shellcheck` and `dnsmasq-base`, then runs `bash tests/static-check.sh` and
 `sudo tests/pxe-serve-check.sh`. This README does not record its result: read it on the commit's checks on GitHub.
 
-A full build is not in CI: hosted runners have too little disk, RAM and time for a BitBake build.
+`.github/workflows/build.yml` builds `obmc-phosphor-image` on a hosted runner, only when you dispatch it
+(Actions tab, Run workflow). GitHub only offers a workflow that is on the default branch, and the cache
+is shared only from there, so dispatch on `feature/openbmc-x86`.
+A hosted job stops after 6 hours, so the build stops itself at 5 hours and saves its sstate to the
+Actions cache. The step is then red with an `::error::`: that is the expected stop, not a failure to
+fix. Dispatch again on `feature/openbmc-x86` and the build resumes from the cache. A full build is
+estimated at several dispatches. The cache is 10 GB, evicts an entry unused for 7 days, and is keyed on
+`OPENBMC_REV`, so dispatch again within 7 days; a new revision starts over. When the job finishes
+it uploads the image as the `openbmc-x86-image` artifact, then runs `check-machine.sh` and
+`qemu-smoke.sh`. None of this has run yet.
 
 ## Build host
 
