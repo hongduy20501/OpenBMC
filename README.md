@@ -8,17 +8,23 @@ OpenBMC default `root` / `0penBmc`. Use an isolated network segment or a direct 
 
 ## Test status
 
-Nothing that needs a build, QEMU or hardware has been run. Only the static check ran, in the
-environment that wrote this layer.
+Nothing that needs a build, QEMU, dnsmasq, shellcheck or hardware has been run. The environment
+that wrote this layer could not install them, so the owner runs every check marked "not run
+here, owner runs". `bash -n` on every script ran here.
 
-| Script | Runs on | Status |
+| Check | Runs on | Status |
 | --- | --- | --- |
-| `tests/static-check.sh` | any host with `shellcheck` | run here |
-| `tests/check-machine.sh` | build host, after `. setup openbmc-x86` | not run here |
-| `tests/qemu-smoke.sh` | build host, needs QEMU | not run here |
-| `tests/pxe-serve-check.sh` | root, needs netns and `dnsmasq-base` | not run here |
-| `tests/qemu-pxe-smoke.sh` | root, needs QEMU, OVMF, iPXE | not run here |
-| Real hardware boot | owner | not run here |
+| `bash -n` on every `*.sh` | any host | run here, passed |
+| `tests/static-check.sh`, config and layout checks | any host | run here, passed |
+| `tests/static-check.sh`, shellcheck checks | host with `shellcheck` | not run here, owner runs |
+| `dnsmasq --test` on the rendered config | host with `dnsmasq-base` | not run here, owner runs |
+| `tests/pxe-serve-check.sh`, refusals | any host | run here, passed |
+| `tests/pxe-serve-check.sh`, serving in a netns | root, `dnsmasq-base`, netns | not run here, owner runs |
+| BIOS `undionly.kpxe` chain | real BIOS hardware | not run here, owner runs |
+| `tests/check-machine.sh` | build host, after `. setup openbmc-x86` | not run here, owner runs |
+| `tests/qemu-smoke.sh` | build host, needs QEMU | not run here, owner runs |
+| `tests/qemu-pxe-smoke.sh` | root, needs QEMU, OVMF, iPXE | not run here, owner runs |
+| Real hardware boot | owner | not run here, owner runs |
 
 Unverified until `check-machine.sh` runs: `KMACHINE:openbmc-x86 = "common-pc-64"`, and that
 `obmc-phosphor-image` builds for a machine without the `obmc-bsp-common.inc` flash settings.
@@ -134,3 +140,14 @@ network.
 
 After a boot attempt, send: the serial console log, the `serve.sh` log, `lspci -nn` of the
 target, and the output of every script in the Test status table that you ran.
+
+## Test PXE under QEMU first
+
+`tests/qemu-pxe-smoke.sh <bzImage> <cpio.gz>` netboots the image twice, as root, inside a
+private network namespace with a bridge and a tap device, so it never touches a host
+interface: a BIOS case (SeaBIOS, e1000e) and a UEFI case (OVMF, virtio-net). Each case must reach
+`login:`, get Redfish 200 on its lease, and show the iPXE file and `boot.ipxe` in the
+`serve.sh` log. It needs `qemu-system-x86` 8.0 or newer, `ovmf` (`OVMF_CODE` sets the firmware
+path), `ipxe`, `dnsmasq-base` and `curl`. Run `tests/pxe-serve-check.sh` first.
+The BIOS case gets `boot.ipxe` straight from QEMU's iPXE ROM, so `undionly.kpxe` is only
+exercised on real BIOS hardware.
