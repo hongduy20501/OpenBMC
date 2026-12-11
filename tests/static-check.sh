@@ -75,7 +75,7 @@ echo "== S4 network"
 check "S4 kernel line sets net.ifnames=0" has "$P" '^kernel .*net\.ifnames=0'
 
 echo "== S5 NIC drivers, EFI stub and audit"
-for opt in E1000E IGB R8169 TG3 VIRTIO_NET VIRTIO_PCI EFI EFI_STUB DRM_SIMPLEDRM SYSFB_SIMPLEFB FRAMEBUFFER_CONSOLE NET_VENDOR_INTEL NET_VENDOR_REALTEK NET_VENDOR_BROADCOM; do
+for opt in E1000E IGB R8169 TIGON3 VIRTIO_NET VIRTIO_PCI EFI EFI_STUB DRM_SIMPLEDRM SYSFB_SIMPLEFB FRAMEBUFFER_CONSOLE NET_VENDOR_INTEL NET_VENDOR_REALTEK NET_VENDOR_BROADCOM; do
   check "S5 fragment sets CONFIG_$opt=y" has "$F" "^CONFIG_${opt}=y\$"
 done
 check "S5 fragment has no module (=m) option" lacks "$F" '=m$'
