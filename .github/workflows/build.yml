@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 qemu-system-x86
+          sudo apt-get install -y --no-install-recommends git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 qemu-system-x86 ovmf ipxe dnsmasq-base
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: layer
@@ -102,6 +102,10 @@ jobs:
         run: |
           D=/mnt/obmc/tmp/deploy/images/openbmc-x86
           openbmc/meta-openbmc-x86/tests/qemu-smoke.sh "$D/bzImage" "$D/obmc-phosphor-image-openbmc-x86.cpio.gz"
+      - name: Netboot the image over PXE under QEMU
+        run: |
+          D=/mnt/obmc/tmp/deploy/images/openbmc-x86
+          sudo "$GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/qemu-pxe-smoke.sh" "$D/bzImage" "$D/obmc-phosphor-image-openbmc-x86.cpio.gz"
       - name: Report sizes
         if: always() && steps.restore.outputs.cache-primary-key != ''
         run: |

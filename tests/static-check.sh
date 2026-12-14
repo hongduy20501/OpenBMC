@@ -210,6 +210,8 @@ check "S10 build workflow runs check-machine.sh after sourcing setup" setup_befo
 check "S10 check-machine.sh is called by absolute path after setup" has "$BW" '^ +"[$]GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/check-machine\.sh"$'
 check "S10 build workflow runs qemu-smoke.sh on the deployed bzImage and cpio.gz" has "$BW" 'qemu-smoke\.sh.*bzImage.*cpio\.gz'
 check "S10 a curl -w format fed to read ends in a newline" read_w_newline
+check "S10 build workflow installs ovmf, ipxe and dnsmasq-base for the PXE netboot" has "$BW" 'apt-get install .*--no-install-recommends.* ovmf .*ipxe .*dnsmasq-base'
+check "S10 build workflow runs qemu-pxe-smoke.sh under sudo by absolute path on the deployed images" has "$BW" '^ +sudo "[$]GITHUB_WORKSPACE/openbmc/meta-openbmc-x86/tests/qemu-pxe-smoke\.sh" "[$]D/bzImage" "[$]D/obmc-phosphor-image-openbmc-x86\.cpio\.gz"$'
 
 echo "== S11 image runtime providers"
 PG=recipes-phosphor/packagegroups/packagegroup-openbmc-x86-apps.bb
